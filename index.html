@@ -57,6 +57,11 @@
   .dayhead .c { font-size:20px; color:var(--muted); }
   .newbtn { width:100%; font-size:24px; min-height:72px; margin-bottom:14px; }
   .entry { border-top:1px solid var(--rule); padding:10px 0; }
+  .entry .line { display:flex; gap:12px; align-items:center; }
+  .entry .line .img { flex:1; min-width:0; }
+  .tbtn { min-width:104px; font-size:26px; font-weight:800; padding:6px 8px; border:1px solid transparent; background:transparent; }
+  .tbtn.unk { color:var(--warn); font-size:19px; border:2px solid var(--warn); background:#fff; }
+  .entry.cancel .tbtn { color:var(--muted); text-decoration:line-through; }
   .entry .img { position:relative; background:#fff; border:1px solid var(--rule); border-radius:10px; }
   .entry canvas { display:block; width:100%; }
   .entry.cancel canvas { opacity:.35; }
@@ -84,6 +89,18 @@
   .seg button { border-radius:0; }
   .seg button:first-of-type { border-radius:12px 0 0 12px; }
   .seg button:last-of-type { border-radius:0 12px 12px 0; border-left:none; }
+
+  .timebar { display:flex; align-items:center; gap:12px; margin-top:14px; flex-wrap:wrap; min-height:52px; }
+  .timebar .label { color:var(--muted); }
+  .timebar .t { font-size:34px; font-weight:800; color:var(--accent); }
+  .timebar .t.none { font-size:19px; color:var(--warn); }
+  .timebar .by { font-size:15px; color:var(--muted); }
+  .picker { margin-top:10px; padding:12px; border:1px solid var(--line); border-radius:14px; background:#fff; }
+  .picker .grid { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; }
+  .picker .grid button { padding:10px 0; font-size:18px; }
+  .picker .foot { display:flex; gap:10px; margin-top:10px; align-items:center; }
+  .picker .foot .note { flex:1; font-size:15px; color:var(--muted); }
+  @media (max-width: 860px) { .picker .grid { grid-template-columns:repeat(4,1fr); } }
 
   /* S-3 設定 */
   .s3 { padding:16px; max-width:760px; margin:0 auto; display:grid; gap:16px; }
@@ -146,7 +163,9 @@
       <span class="spacer"></span>
       <button id="save" class="primary save">登録</button>
     </div>
-    <p class="hint">台帳と同じように1件を1行で書きます(例:6:00 山田 080… ふぐコース 3名 C)。消しゴムは線に触れると、その線がまるごと消えます。「書く:Apple Pencil」のときは、手のひらや指が触れても線が出ません。</p>
+    <div class="timebar"><span class="label">読み取った時刻:</span><span id="readTime" class="t">—</span><span id="readBy" class="by"></span><button id="timeWrong" class="hidden">ちがう</button></div>
+    <div id="writePicker" class="picker hidden"></div>
+    <p class="hint">台帳と同じように1件を1行で書きます(例:6:00 山田 080… ふぐコース 3名 C)。行の先頭の時刻を読み取り、一覧は時刻の早い順に並びます。消しゴムは線に触れると、その線がまるごと消えます。「書く:Apple Pencil」のときは、手のひらや指が触れても線が出ません。</p>
     <div id="writeMsg" class="msg" style="margin-top:12px"></div>
   </div>
 </div>
@@ -177,6 +196,14 @@
   </div>
 </div>
 
+<!-- 時刻を選ぶ窓(一覧から直すとき) -->
+<div class="dialog" id="pickDlg">
+  <div class="box" style="max-width:720px">
+    <h3 id="pickTitle">正しい時刻を押してください</h3>
+    <div id="listPicker" class="picker" style="border:none;padding:0;background:transparent"></div>
+  </div>
+</div>
+
 <!-- D-1 / D-2 確認の窓 -->
 <div class="dialog" id="dialog">
   <div class="box">
@@ -186,6 +213,7 @@
   </div>
 </div>
 
+<script src="time-reader.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

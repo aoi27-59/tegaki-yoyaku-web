@@ -1,9 +1,10 @@
 // 手書き予約帳 Web版
 // 画面:S-1 カレンダー / S-2 予約を書く / S-3 設定(docs/04-screen-design.md)
-// データ:予約1件 = 手書きの線の集まり。日付ごとに iPad の中(IndexedDB)へ保存(docs/05-data-design.md)
+// データ:予約1件 = 手書きの線の集まり + 読み取った時刻。日付ごとに iPad の中(IndexedDB)へ保存(docs/05-data-design.md)
+// 第2段階(v0.4〜):行の先頭の時刻を読み取り(time-reader.js)、一覧を時刻順に並べる(画面設計書 9章)
 (() => {
   'use strict';
-  const VERSION = 'Web版 v0.3';
+  const VERSION = 'Web版 v0.4';
   // 書く枠の座標(画面の大きさが変わっても同じ座標で保存する)。v0.3 で枠を高くした(300→400)。
   // 予約ごとに書いたときの高さ padH を残す。padH がない予約(v0.2 まで)は 300 として表示する。
   const PAD_W = 1200, PAD_H = 400, OLD_PAD_H = 300;
@@ -70,6 +71,37 @@
     });
   }
 
+  // ---------- 時刻 ----------
+  const readTime = list => (window.TimeReader && list.length) ? window.TimeReader.readTime(list) : null;
+  const timeKey = t => { if (!t) return -1; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  // 時刻のボタン(16:00〜23:30 の30分ごと。「＋15分」で 16:15・16:45… に切り替え)
+  function buildPicker(box, current, onPick, onCancel, note) {
+    let plus = false;
+    const draw = () => {
+      box.innerHTML = '';
+      const grid = document.createElement('div'); grid.className = 'grid';
+      for (let h = 16; h <= 23; h++) for (const m of plus ? [15, 45] : [0, 30]) {
+        const t = `${h}:${pad2(m)}`, b = document.createElement('button');
+        b.textContent = t; if (t === current) b.className = 'on';
+        b.onclick = () => onPick(t); grid.appendChild(b);
+      }
+      const foot = document.createElement('div'); foot.className = 'foot';
+      foot.innerHTML = `<span class="note">${note || ''}</span>`;
+      const p = document.createElement('button'); p.textContent = plus ? '00分・30分' : '＋15分'; p.onclick = () => { plus = !plus; draw(); };
+      foot.appendChild(p);
+      if (onCancel) { const c = document.createElement('button'); c.textContent = 'やめる'; c.onclick = onCancel; foot.appendChild(c); }
+      box.appendChild(grid); box.appendChild(foot);
+    };
+    plus = current ? /:(15|45)$/.test(current) : false; draw();
+  }
+  function pickTime(title, current) {
+    return new Promise(res => {
+      $('pickTitle').textContent = title; $('pickDlg').classList.add('show');
+      const done = v => { $('pickDlg').classList.remove('show'); res(v); };
+      buildPicker($('listPicker'), current, t => done(t), () => done(null));
+    });
+  }
+
   // ---------- 線を描く ----------
   function drawStroke(ctx, st, scale) {
     const p = st.pts; if (!p.length) return;
@@ -106,14 +138,16 @@
   // ---------- S-2 書く枠 ----------
   const pad = $('pad');
   let strokes = [], history = [], tool = 'pen', current = null, penOnly = meta.get('penOnly') !== '0';
+  let readResult = null, picked = null, pickerOpen = false, readTimer;   // 読み取った時刻 / ボタンで選んだ時刻
   const redraw = () => { const w = pad.parentElement.clientWidth; if (w) paint(pad, strokes, w, true); updateWriteButtons(); };
+  const scheduleRead = () => { clearTimeout(readTimer); readTimer = setTimeout(() => { readResult = readTime(strokes); updateWriteButtons(); }, 300); };
   const toPad = e => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * PAD_W, (e.clientY - r.top) / r.height * PAD_H]; };
   const allowed = e => e.pointerType === 'pen' || e.pointerType === 'mouse' || !penOnly;
 
   function eraseAt(x, y) {
     const R = 14;
     const hit = strokes.findIndex(st => st.pts.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 < R * R));
-    if (hit >= 0) { history.push({ type: 'erase', stroke: strokes[hit], index: hit }); strokes.splice(hit, 1); redraw(); }
+    if (hit >= 0) { history.push({ type: 'erase', stroke: strokes[hit], index: hit }); strokes.splice(hit, 1); redraw(); scheduleRead(); }
   }
   pad.addEventListener('pointerdown', e => {
     if (!allowed(e)) return;
@@ -140,16 +174,16 @@
   const end = e => {
     if (!current || e.pointerId !== current.id) return;
     if (!current.erase) history.push({ type: 'add' });
-    current = null; updateWriteButtons();
+    current = null; updateWriteButtons(); scheduleRead();
   };
   pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
 
   $('undo').onclick = () => {
     const h = history.pop(); if (!h) return;
     if (h.type === 'add') strokes.pop(); else if (h.type === 'erase') strokes.splice(h.index, 0, h.stroke); else if (h.type === 'clear') strokes = h.strokes;
-    redraw();
+    redraw(); scheduleRead();
   };
-  $('clear').onclick = () => { if (!strokes.length) return; history.push({ type: 'clear', strokes }); strokes = []; redraw(); };
+  $('clear').onclick = () => { if (!strokes.length) return; history.push({ type: 'clear', strokes }); strokes = []; readResult = null; redraw(); };
   const setTool = t => { tool = t; $('toolPen').classList.toggle('on', t === 'pen'); $('toolEraser').classList.toggle('on', t === 'eraser'); };
   $('toolPen').onclick = () => setTool('pen'); $('toolEraser').onclick = () => setTool('eraser');
   // 書く道具(書く画面で切り替える)。「Apple Pencil」なら手のひらや指が触れても線が出ない
@@ -159,7 +193,24 @@
   showPenMode();
 
   function updateWriteButtons() {
-    $('undo').disabled = !history.length; $('clear').disabled = !strokes.length; $('save').disabled = !strokes.length;
+    const time = picked || (readResult && readResult.time);
+    $('undo').disabled = !history.length; $('clear').disabled = !strokes.length; $('save').disabled = !strokes.length || !time;
+    // 読み取った時刻(画面設計書 Q11・Q12):書く枠の下に出し、違えば「ちがう」で選び直す。読めなければ選ぶまで登録できない
+    const rt = $('readTime');
+    const unreadable = strokes.length && !time;
+    rt.className = 't' + (unreadable ? ' none' : '');
+    rt.textContent = time || (strokes.length ? '時刻が読めません。下から選んでください' : '—');
+    $('readBy').textContent = picked ? '(選んだ時刻)' : '';
+    $('timeWrong').classList.toggle('hidden', !time);
+    const showPicker = unreadable || pickerOpen;
+    $('writePicker').classList.toggle('hidden', !showPicker);
+    if (showPicker && !$('writePicker').dataset.open) {
+      $('writePicker').dataset.open = '1';
+      buildPicker($('writePicker'), time, t => { picked = t; pickerOpen = false; delete $('writePicker').dataset.open; updateWriteButtons(); },
+        unreadable ? null : () => { pickerOpen = false; delete $('writePicker').dataset.open; updateWriteButtons(); },
+        unreadable ? 'この予約の時刻を押してください(書き足して読めれば、自動で入ります)' : '行の先頭の時刻と違うときは、正しい時刻を押してください');
+    }
+    if (!showPicker) delete $('writePicker').dataset.open;
     $('writeTitle').textContent = editingId ? `${jpDate(selected)}の予約を直す` : `${jpDate(selected)} に登録`;
     $('save').textContent = editingId ? '保存' : '登録';
     $('padwrap').classList.toggle('editing', !!editingId);
@@ -168,6 +219,8 @@
     editingId = entry ? entry.id : null;
     strokes = entry ? entry.strokes.map(s => ({ pts: s.pts.slice() })) : [];
     history = []; setTool('pen'); showMsg($('writeMsg'), '', '');
+    picked = entry && entry.timeBy === 'pick' ? entry.time : null;   // 選んだ時刻は、書き足しても変えない
+    readResult = strokes.length ? readTime(strokes) : null; pickerOpen = false;
     show('s2');
   }
   const dirty = () => history.length > 0;   // 何か書いた・消した
@@ -175,25 +228,31 @@
     if (dirty() && !(await ask('書きかけの内容を捨てますか?', '登録していない線は消えます。', '捨てて戻る', '書き続ける'))) return;
     editingId = null; show('s1');
   };
+  $('timeWrong').onclick = () => { pickerOpen = !pickerOpen; delete $('writePicker').dataset.open; updateWriteButtons(); };
   $('save').onclick = async () => {
     if (!strokes.length) return;
+    clearTimeout(readTimer); if (!picked) readResult = readTime(strokes);
+    const time = picked || (readResult && readResult.time);
+    if (!time) { updateWriteButtons(); return; }
+    const timeBy = picked ? 'pick' : 'read';
     const now = new Date().toISOString();
     let e;
-    if (editingId) { e = entries.find(x => x.id === editingId); e = Object.assign({}, e, { strokes, padH: PAD_H, updatedAt: now }); }
-    else { e = { id: newId(), date: selected, strokes, padH: PAD_H, status: 'ok', createdAt: now, updatedAt: now }; }
+    if (editingId) { e = entries.find(x => x.id === editingId); e = Object.assign({}, e, { strokes, padH: PAD_H, time, timeBy, updatedAt: now }); }
+    else { e = { id: newId(), date: selected, strokes, padH: PAD_H, time, timeBy, status: 'ok', createdAt: now, updatedAt: now }; }
     try {
       await store.put(e);
       const i = entries.findIndex(x => x.id === e.id); if (i >= 0) entries[i] = e; else entries.push(e);
-      const wasEdit = !!editingId; editingId = null; strokes = []; history = [];
+      const wasEdit = !!editingId; editingId = null; strokes = []; history = []; picked = null; readResult = null;
       show('s1');
-      showMsg($('msg'), `${jpDate(e.date)}${wasEdit ? 'の予約を直しました。' : 'に登録しました。'}`, 'ok');
+      showMsg($('msg'), `${jpDate(e.date)} ${e.time} ${wasEdit ? 'の予約を直しました。' : 'に登録しました。'}`, 'ok');
     } catch (err) {
       showMsg($('writeMsg'), '保存できませんでした。書いた内容は消していません。もう一度「登録」を押してください。(' + err.message + ')', 'warn');
     }
   };
 
   // ---------- S-1 カレンダーと一覧 ----------
-  const dayEntries = key => entries.filter(x => x.date === key).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // 時刻の早い順(読めなかった「時刻?」はいちばん上)。同じ時刻は書いた順
+  const dayEntries = key => entries.filter(x => x.date === key).sort((a, b) => (timeKey(a.time) - timeKey(b.time)) || a.createdAt.localeCompare(b.createdAt));
   const hasBooking = key => entries.some(x => x.date === key && x.status === 'ok');
   function dayButton(key, cls, inner) {
     const b = document.createElement('button');
@@ -223,14 +282,23 @@
     $('dayTitle').textContent = jpDate(selected);
     $('dayCount').textContent = `${ok}組` + (list.length - ok ? `(キャンセル ${list.length - ok}件)` : '');
     const box = $('dayList'); box.innerHTML = list.length ? '' : '<p class="empty">予約はまだありません</p>';
-    const w = box.clientWidth;
     list.forEach((x, i) => {
       const div = document.createElement('div'); div.className = 'entry' + (x.status === 'cancel' ? ' cancel' : '');
+      const line = document.createElement('div'); line.className = 'line';
+      const tb = document.createElement('button'); tb.className = 'tbtn' + (x.time ? '' : ' unk'); tb.textContent = x.time || '時刻?';
+      tb.onclick = async () => {
+        const t = await pickTime(`${jpDate(x.date)}の予約の時刻を直す`, x.time); if (!t) return;
+        x.time = t; x.timeBy = 'pick'; x.updatedAt = new Date().toISOString();
+        await store.put(x); showMsg($('msg'), `時刻を ${t} に直しました。`, 'ok'); render();
+      };
       const img = document.createElement('div'); img.className = 'img';
-      const c = document.createElement('canvas'); img.appendChild(c); div.appendChild(img);
-      if (w) paint(c, x.strokes, w - 2, false, x.padH || OLD_PAD_H);
+      const c = document.createElement('canvas'); img.appendChild(c);
+      line.appendChild(tb); line.appendChild(img); div.appendChild(line);
+      box.appendChild(div);   // 幅を測るため先に入れる
+      const iw = img.clientWidth;
+      if (iw) paint(c, x.strokes, iw - 2, false, x.padH || OLD_PAD_H);
       const row = document.createElement('div'); row.className = 'row';
-      row.innerHTML = `<span class="no">${i + 1}件目${x.status === 'cancel' ? '<b>キャンセル</b>' : ''}</span>`;
+      row.innerHTML = `<span class="no">${x.time ? '' : '時刻を押して選んでください'}${x.status === 'cancel' ? '<b>キャンセル</b>' : ''}</span>`;
       const mk = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; row.appendChild(b); };
       mk('直す', () => openWrite(x));
       mk(x.status === 'ok' ? 'キャンセル' : '戻す', async () => {
@@ -238,10 +306,10 @@
         await store.put(x); showMsg($('msg'), '', ''); render();
       });
       mk('削除', async () => {
-        if (!(await ask('この予約を削除しますか?', `${jpDate(x.date)}の${i + 1}件目を削除します。元に戻せません。`, '削除する', 'やめる'))) return;
+        if (!(await ask('この予約を削除しますか?', `${jpDate(x.date)} ${x.time || ''} の予約を削除します。元に戻せません。`, '削除する', 'やめる'))) return;
         await store.remove(x.id); entries = entries.filter(y => y !== x); showMsg($('msg'), '削除しました。', 'ok'); render();
       }, 'danger');
-      div.appendChild(row); box.appendChild(div);
+      div.appendChild(row);
     });
     $('backupAlert').classList.toggle('hidden', !backupOverdue());
   }
@@ -290,10 +358,22 @@
         if (!mine) { await store.put(e); entries.push(e); added++; }
         else if (e.updatedAt > mine.updatedAt) { await store.put(e); Object.assign(mine, e); updated++; }
       }
-      renderSettings();
+      await fillTimes(); renderSettings();
       showMsg($('backupWarn'), `戻しました:追加 ${added}件、更新 ${updated}件(同じ予約は新しい方を残しました)`, 'ok');
     } catch (err) { showMsg($('backupWarn'), '読み込めませんでした:' + err.message, 'warn'); }
   };
+
+  // ---------- 前の版(v0.3 まで)で書いた予約に、時刻を入れる ----------
+  // time がまだない予約だけ読み取る。読めなければ null(一覧の上に「時刻?」で出る)。
+  // 読み取りは中身を足すだけなので updatedAt は変えない(バックアップを戻すときの新旧の比べ方を変えないため)
+  async function fillTimes() {
+    for (const e of entries) {
+      if ('time' in e) continue;
+      const r = readTime(e.strokes || []);
+      e.time = r ? r.time : null; e.timeBy = r ? 'read' : null;
+      try { await store.put(e); } catch (_) { /* 次に開いたときにまた読む */ }
+    }
+  }
 
   // ---------- 起動 ----------
   let resizeTimer;
@@ -303,7 +383,7 @@
   });
   (async () => {
     try {
-      await store.open(); entries = await store.all();
+      await store.open(); entries = await store.all(); await fillTimes();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();   // 勝手に消されにくくする
     } catch (err) { showMsg($('msg'), '保存場所を開けませんでした。プライベートブラウズでは使えません。(' + err.message + ')', 'warn'); }
     show('s1');   // 開くと今日が選ばれたカレンダー
