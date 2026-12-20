@@ -1,7 +1,7 @@
 // ネットがなくても開けるように、アプリ本体を iPad に保存しておく仕組み(サービスワーカー)。
 // 予約データは扱わない(予約は IndexedDB にあり、ここは画面とプログラムだけ)。
 // ネットにつながるときは新しい版を取りにいき、つながらないときは保存しておいた版を使う。
-const CACHE = 'tegaki-yoyaku-v2';
+const CACHE = 'tegaki-yoyaku-v3';
 const FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

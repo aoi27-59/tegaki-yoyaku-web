@@ -3,8 +3,10 @@
 // データ:予約1件 = 手書きの線の集まり。日付ごとに iPad の中(IndexedDB)へ保存(docs/05-data-design.md)
 (() => {
   'use strict';
-  const VERSION = 'Web版 v0.2';
-  const PAD_W = 1200, PAD_H = 300;           // 書く枠の座標(画面の大きさが変わっても同じ座標で保存する)
+  const VERSION = 'Web版 v0.3';
+  // 書く枠の座標(画面の大きさが変わっても同じ座標で保存する)。v0.3 で枠を高くした(300→400)。
+  // 予約ごとに書いたときの高さ padH を残す。padH がない予約(v0.2 まで)は 300 として表示する。
+  const PAD_W = 1200, PAD_H = 400, OLD_PAD_H = 300;
   const $ = id => document.getElementById(id);
   const pad2 = n => String(n).padStart(2, '0');
   const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -83,16 +85,16 @@
       ctx.moveTo(ax * scale, ay * scale); ctx.quadraticCurveTo(b[0] * scale, b[1] * scale, ex * scale, ey * scale); ctx.stroke();
     }
   }
-  function paint(canvas, strokes, cssWidth, guide) {
+  function paint(canvas, strokes, cssWidth, guide, padH = PAD_H) {
     const dpr = window.devicePixelRatio || 1;
     const scaleCss = cssWidth / PAD_W;
-    canvas.width = Math.max(1, Math.round(cssWidth * dpr)); canvas.height = Math.max(1, Math.round(PAD_H * scaleCss * dpr));
-    canvas.style.height = (PAD_H * scaleCss) + 'px';
+    canvas.width = Math.max(1, Math.round(cssWidth * dpr)); canvas.height = Math.max(1, Math.round(padH * scaleCss * dpr));
+    canvas.style.height = (padH * scaleCss) + 'px';
     const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, canvas.width, canvas.height);
     const s = scaleCss * dpr;
     if (guide) {
       ctx.strokeStyle = '#efe5d0'; ctx.lineWidth = 1 * dpr; ctx.setLineDash([6 * dpr, 6 * dpr]);
-      ctx.beginPath(); ctx.moveTo(0, PAD_H / 2 * s); ctx.lineTo(canvas.width, PAD_H / 2 * s); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(0, padH / 2 * s); ctx.lineTo(canvas.width, padH / 2 * s); ctx.stroke(); ctx.setLineDash([]);
       if (!strokes.length) {
         ctx.fillStyle = '#cbbfa8'; ctx.font = `${30 * s}px -apple-system, "Hiragino Sans", sans-serif`;
         ctx.fillText('ここに1件を1行で書く', 24 * s, 62 * s);
@@ -150,6 +152,11 @@
   $('clear').onclick = () => { if (!strokes.length) return; history.push({ type: 'clear', strokes }); strokes = []; redraw(); };
   const setTool = t => { tool = t; $('toolPen').classList.toggle('on', t === 'pen'); $('toolEraser').classList.toggle('on', t === 'eraser'); };
   $('toolPen').onclick = () => setTool('pen'); $('toolEraser').onclick = () => setTool('eraser');
+  // 書く道具(書く画面で切り替える)。「Apple Pencil」なら手のひらや指が触れても線が出ない
+  const showPenMode = () => { $('modePen').classList.toggle('on', penOnly); $('modeAny').classList.toggle('on', !penOnly); };
+  const setPenOnly = v => { penOnly = v; meta.set('penOnly', v ? '1' : '0'); showPenMode(); };
+  $('modePen').onclick = () => setPenOnly(true); $('modeAny').onclick = () => setPenOnly(false);
+  showPenMode();
 
   function updateWriteButtons() {
     $('undo').disabled = !history.length; $('clear').disabled = !strokes.length; $('save').disabled = !strokes.length;
@@ -172,8 +179,8 @@
     if (!strokes.length) return;
     const now = new Date().toISOString();
     let e;
-    if (editingId) { e = entries.find(x => x.id === editingId); e = Object.assign({}, e, { strokes, updatedAt: now }); }
-    else { e = { id: newId(), date: selected, strokes, status: 'ok', createdAt: now, updatedAt: now }; }
+    if (editingId) { e = entries.find(x => x.id === editingId); e = Object.assign({}, e, { strokes, padH: PAD_H, updatedAt: now }); }
+    else { e = { id: newId(), date: selected, strokes, padH: PAD_H, status: 'ok', createdAt: now, updatedAt: now }; }
     try {
       await store.put(e);
       const i = entries.findIndex(x => x.id === e.id); if (i >= 0) entries[i] = e; else entries.push(e);
@@ -221,7 +228,7 @@
       const div = document.createElement('div'); div.className = 'entry' + (x.status === 'cancel' ? ' cancel' : '');
       const img = document.createElement('div'); img.className = 'img';
       const c = document.createElement('canvas'); img.appendChild(c); div.appendChild(img);
-      if (w) paint(c, x.strokes, w - 2, false);
+      if (w) paint(c, x.strokes, w - 2, false, x.padH || OLD_PAD_H);
       const row = document.createElement('div'); row.className = 'row';
       row.innerHTML = `<span class="no">${i + 1}件目${x.status === 'cancel' ? '<b>キャンセル</b>' : ''}</span>`;
       const mk = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; row.appendChild(b); };
@@ -261,10 +268,7 @@
     const last = meta.get('lastBackup');
     $('lastBackup').textContent = last ? `前回の書き出し:${new Date(last).toLocaleDateString('ja-JP')}` : 'まだ書き出していません';
     showMsg($('backupWarn'), !backupOverdue() ? '' : (last ? '1週間以上書き出していません。' : 'まだ一度も書き出していません。') + '「ファイルに書き出す」で保存してください。', 'warn');
-    $('modePen').classList.toggle('on', penOnly); $('modeAny').classList.toggle('on', !penOnly);
   }
-  const setPenOnly = v => { penOnly = v; meta.set('penOnly', v ? '1' : '0'); renderSettings(); };
-  $('modePen').onclick = () => setPenOnly(true); $('modeAny').onclick = () => setPenOnly(false);
   $('exportBtn').onclick = () => {
     const data = JSON.stringify({ app: 'tegaki-yoyaku', version: 1, exportedAt: new Date().toISOString(), entries });
     const a = document.createElement('a');

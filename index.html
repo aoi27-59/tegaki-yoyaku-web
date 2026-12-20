@@ -78,7 +78,12 @@
   .padwrap.editing { border-color:var(--accent); }
   canvas#pad { display:block; width:100%; touch-action:none; -webkit-touch-callout:none; }
   .tools { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; align-items:center; }
-  .tools .save { min-width:180px; font-size:22px; min-height:60px; }
+  .tools .save { min-width:180px; font-size:22px; min-height:60px; margin-left:auto; }
+  .seg { display:inline-flex; align-items:center; gap:0; margin-right:8px; padding-right:12px; border-right:1px solid var(--line); }
+  .seg .seglabel { font-size:15px; color:var(--muted); margin-right:6px; }
+  .seg button { border-radius:0; }
+  .seg button:first-of-type { border-radius:12px 0 0 12px; }
+  .seg button:last-of-type { border-radius:0 12px 12px 0; border-left:none; }
 
   /* S-3 設定 */
   .s3 { padding:16px; max-width:760px; margin:0 auto; display:grid; gap:16px; }
@@ -133,6 +138,7 @@
   <div class="s2">
     <div class="padwrap" id="padwrap"><canvas id="pad"></canvas></div>
     <div class="tools">
+      <span class="seg"><span class="seglabel">書く:</span><button id="modePen">Apple Pencil</button><button id="modeAny">指</button></span>
       <button id="toolPen" class="on">ペン</button>
       <button id="toolEraser">消しゴム</button>
       <button id="undo">1つ戻す</button>
@@ -140,7 +146,7 @@
       <span class="spacer"></span>
       <button id="save" class="primary save">登録</button>
     </div>
-    <p class="hint">台帳と同じように1件を1行で書きます(例:6:00 山田 080… ふぐコース 3名 C)。消しゴムは線に触れると、その線がまるごと消えます。</p>
+    <p class="hint">台帳と同じように1件を1行で書きます(例:6:00 山田 080… ふぐコース 3名 C)。消しゴムは線に触れると、その線がまるごと消えます。「書く:Apple Pencil」のときは、手のひらや指が触れても線が出ません。</p>
     <div id="writeMsg" class="msg" style="margin-top:12px"></div>
   </div>
 </div>
@@ -163,14 +169,6 @@
       </div>
       <p class="hint" id="lastBackup"></p>
       <p class="hint">週に1回は書き出して、「ファイル」アプリの iCloud Drive などに保存してください。iPad が壊れたり、Safari のデータを消したりすると、予約も消えます。</p>
-    </div>
-    <div class="paper">
-      <h2>書く道具</h2>
-      <div class="line">
-        <button id="modePen">Apple Pencil だけ</button>
-        <button id="modeAny">指でも書く</button>
-      </div>
-      <p class="hint">「Apple Pencil だけ」にすると、手のひらが画面に触れても線が出ません。</p>
     </div>
     <div class="paper">
       <h2>このアプリについて</h2>
