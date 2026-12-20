@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="予約帳">
+<meta name="theme-color" content="#b4532a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>手書き予約帳</title>
+<style>
+  :root { --ink:#1f2328; --muted:#6b7280; --line:#e5e7eb; --bg:#faf8f4; --card:#fff; --accent:#b4532a; --warn:#b42318; --ok:#1a7f37; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { font-family:-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif; color:var(--ink); background:var(--bg); -webkit-user-select:none; user-select:none; }
+  header { padding:10px 16px; padding-top:max(10px, env(safe-area-inset-top)); background:var(--card); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0; }
+  .badge { font-size:12px; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:2px 10px; }
+  main { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr); gap:14px; padding:14px; max-width:1300px; margin:0 auto; }
+  @media (max-width:900px){ main { grid-template-columns:1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  button { font:inherit; font-size:16px; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:#fff; color:var(--ink); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.on { border-color:var(--accent); color:var(--accent); font-weight:600; background:#fff6f1; }
+  button.small { font-size:14px; padding:6px 10px; }
+  button:disabled { opacity:.4; }
+  .target { font-size:22px; font-weight:700; margin:0 0 8px; }
+  .target small { font-size:14px; color:var(--muted); font-weight:400; margin-left:8px; }
+  .padwrap { position:relative; border:2px solid #cfd4da; border-radius:12px; background:#fff; overflow:hidden; }
+  .padwrap.editing { border-color:var(--accent); }
+  canvas#pad { display:block; width:100%; touch-action:none; -webkit-touch-callout:none; }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .tools .grow { flex:1; }
+  .hint { font-size:13px; color:var(--muted); margin:8px 0 0; }
+  .msg { margin-top:10px; padding:10px 12px; border-radius:10px; font-size:14px; display:none; }
+  .msg.warn { display:block; background:#fef3f2; color:var(--warn); }
+  .msg.ok { display:block; background:#effaf1; color:var(--ok); }
+  .cal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .cal .dow { text-align:center; font-size:12px; color:var(--muted); }
+  .cal .day { min-height:52px; border:1px solid var(--line); border-radius:8px; padding:4px; font-size:13px; background:#fff; text-align:left; }
+  .cal .day.other { opacity:.35; }
+  .cal .day.sel { border:2px solid var(--accent); background:#fff6f1; }
+  .cal .day.today .n { color:var(--accent); font-weight:700; }
+  .cal .day .cnt { display:block; font-size:12px; color:#fff; background:var(--accent); border-radius:6px; padding:0 4px; margin-top:3px; width:max-content; }
+  .list { margin-top:14px; }
+  .entry { border-top:1px solid var(--line); padding:8px 0; }
+  .entry .img { position:relative; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .entry canvas { display:block; width:100%; }
+  .entry.cancel canvas { opacity:.35; }
+  .entry.cancel .img::after { content:"キャンセル"; position:absolute; right:8px; top:6px; font-size:12px; color:var(--warn); border:1px solid var(--warn); border-radius:6px; padding:0 6px; background:#fff; }
+  .entry.cancel .img::before { content:""; position:absolute; left:2%; right:2%; top:50%; border-top:2px solid var(--warn); }
+  .entry .row { display:flex; gap:6px; margin-top:6px; align-items:center; }
+  .entry .row .no { font-size:13px; color:var(--muted); flex:1; }
+  .sum { font-size:14px; color:var(--muted); }
+  .backup { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  footer { max-width:1300px; margin:0 auto; padding:0 14px 24px; font-size:13px; color:var(--muted); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>手書き予約帳</h1>
+  <span class="badge" id="ver">Web版 v0.1</span>
+  <span class="badge">データはこの iPad の中だけに保存されます</span>
+  <span style="flex:1"></span>
+  <span class="sum">書く道具:</span>
+  <button id="modePen" class="small on">Apple Pencil だけ</button>
+  <button id="modeAny" class="small">指でも書く</button>
+</header>
+
+<main>
+  <div>
+    <section>
+      <p class="target" id="target"></p>
+      <div class="padwrap" id="padwrap"><canvas id="pad"></canvas></div>
+      <div class="tools">
+        <button id="toolPen" class="on">ペン</button>
+        <button id="toolEraser">消しゴム</button>
+        <button id="undo">1つ戻す</button>
+        <button id="clear">全部消す</button>
+        <span class="grow"></span>
+        <button id="cancelEdit" class="hidden">直すのをやめる</button>
+        <button id="save" class="primary">この日に登録</button>
+      </div>
+      <p class="hint">台帳と同じように1件を1行で書きます(例:6:00 山田 080… ふぐコース 3名 C)。消しゴムは線に触れると、その線がまるごと消えます。</p>
+      <div id="msg" class="msg"></div>
+    </section>
+
+    <section style="margin-top:14px">
+      <h2>バックアップ</h2>
+      <div class="backup">
+        <button id="exportBtn">ファイルに書き出す</button>
+        <button id="importBtn">ファイルから戻す</button>
+        <input id="importFile" type="file" accept="application/json,.json" class="hidden">
+        <span class="sum" id="lastBackup"></span>
+      </div>
+      <div id="backupWarn" class="msg"></div>
+      <p class="hint">iPad が壊れたり、Safari のデータを消したりすると予約も消えます。週に1回は書き出して、「ファイル」アプリの iCloud Drive などに保存してください。</p>
+    </section>
+  </div>
+
+  <section>
+    <div class="cal-head">
+      <button id="prevM" class="small">◀</button>
+      <h2 id="monthTitle" style="margin:0"></h2>
+      <button id="nextM" class="small">▶</button>
+    </div>
+    <div id="cal" class="cal"></div>
+    <div style="text-align:right;margin-top:6px"><button id="todayBtn" class="small">今日</button></div>
+    <div class="list">
+      <h2 id="dayTitle"></h2>
+      <div id="daySum" class="sum"></div>
+      <div id="dayList"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  ホーム画面に追加すると、アプリのように使えます(Safari の共有ボタン →「ホーム画面に追加」)。毎日ホーム画面から開いてください。
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
