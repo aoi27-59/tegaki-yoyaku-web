@@ -6,140 +6,169 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="予約帳">
-<meta name="theme-color" content="#b4532a">
+<meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>手書き予約帳</title>
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
-  /* 画面設計書 v1.0:紙に近い色、文字は大きめ */
-  :root { --ink:#2b2520; --muted:#7a6f63; --line:#e6dcc6; --rule:#e8dcc0; --bg:#f6efe1; --paper:#fffdf6; --accent:#b4532a; --accent-soft:#f8e9df; --warn:#b42318; --ok:#1a7f37; }
+  /* 画面設計書 v1.5(10〜14章):白地、紫のアクセント、Noto Sans JP */
+  :root { --ink:#1d1d27; --muted:#6b6b7a; --line:#ececf1; --line2:#d9d9e2; --accent:#6e4ff6; --soft:#efebff; --pink:#ee6b9a; --warn:#c93550; --warn-soft:#fdecef; --ok:#1a7f37; --blue:#2f6fd6; }
   * { box-sizing:border-box; }
   html, body { margin:0; min-height:100%; }
-  body { font-family:-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif; color:var(--ink); background:var(--bg); font-size:18px; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
-  header { position:sticky; top:0; z-index:5; padding:12px 18px; padding-top:max(12px, env(safe-area-inset-top)); background:var(--paper); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:12px; min-height:64px; }
-  header h1 { font-size:22px; margin:0; }
-  header .title { font-size:22px; font-weight:700; flex:1; text-align:center; }
-  .spacer { flex:1; }
-  button { font:inherit; font-size:18px; min-height:44px; padding:8px 16px; border-radius:12px; border:1px solid var(--line); background:#fff; color:var(--ink); }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
-  button.on { border-color:var(--accent); color:var(--accent); font-weight:700; background:var(--accent-soft); }
-  button.icon { font-size:24px; padding:4px 14px; }
-  button.alert { background:var(--warn); border-color:var(--warn); color:#fff; font-size:15px; }
+  body { font-family:"Noto Sans JP",-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif; color:var(--ink); background:#fff; font-size:17px; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  button, input { font:inherit; color:inherit; }
+  button { min-height:44px; padding:0 16px; border-radius:12px; border:1px solid var(--line2); background:#fff; font-weight:700; cursor:pointer; white-space:nowrap; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:800; }
   button.danger { color:var(--warn); }
-  button:disabled { opacity:.4; }
-  .view { display:none; }
+  button:disabled { opacity:.35; cursor:default; }
+  button:focus-visible, input:focus-visible { outline:3px solid #b9a9ff; outline-offset:2px; }
+  svg { width:22px; height:22px; stroke:#55556a; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .hidden { display:none !important; }
+  .spacer { flex:1; }
+  .view { display:none; max-width:1300px; margin:0 auto; padding:16px 22px 24px; padding-top:max(16px, env(safe-area-inset-top)); }
   .view.active { display:block; }
-  .paper { background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:16px; }
-  .msg { margin:0 0 12px; padding:12px 14px; border-radius:12px; font-size:16px; display:none; }
-  .msg.warn { display:block; background:#fdecea; color:var(--warn); }
+  header { display:flex; align-items:center; gap:14px; margin-bottom:14px; }
+  header h1 { margin:0; font-size:24px; font-weight:800; line-height:1.3; min-width:0; overflow-wrap:anywhere; }
+  .msg { display:none; margin:0 0 12px; padding:10px 14px; border-radius:12px; }
+  .msg.warn { display:block; background:var(--warn-soft); color:var(--warn); }
   .msg.ok { display:block; background:#e9f6ec; color:var(--ok); }
-  .hint { font-size:15px; color:var(--muted); margin:10px 0 0; }
+  .paper { background:#fff; border:1px solid var(--line); border-radius:18px; padding:16px; }
 
-  /* S-1 カレンダー */
-  .s1 { display:grid; grid-template-columns:minmax(360px,1fr) minmax(0,1.25fr); gap:16px; padding:16px; max-width:1300px; margin:0 auto; }
-  .cal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
-  .cal-head h2 { margin:0; font-size:22px; }
-  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; }
-  .dow { text-align:center; font-size:14px; color:var(--muted); }
-  .dow.sun { color:#c0392b; } .dow.sat { color:#2c6bb3; }
-  .day { min-height:58px; padding:4px 6px; font-size:18px; background:#fff; border:1px solid var(--line); border-radius:10px; text-align:left; position:relative; }
-  .day.other { opacity:.35; }
-  .day.today .n { color:var(--accent); font-weight:800; }
-  .day.sel { border:3px solid var(--accent); background:var(--accent-soft); }
-  .day .dot { position:absolute; left:50%; bottom:7px; width:9px; height:9px; margin-left:-4.5px; border-radius:50%; background:var(--accent); }
-  .week { display:none; align-items:center; gap:6px; margin-bottom:4px; }
-  .week .days { flex:1; display:grid; grid-template-columns:repeat(7,1fr); gap:5px; }
-  .week .day { text-align:center; min-height:64px; }
-  .week .day small { display:block; font-size:12px; color:var(--muted); }
-  .todayrow { text-align:right; margin-top:10px; }
-  .dayhead { display:flex; align-items:baseline; gap:14px; margin:0 0 12px; }
-  .dayhead .d { font-size:30px; font-weight:800; }
-  .dayhead .c { font-size:20px; color:var(--muted); }
-  .newbtn { width:100%; font-size:24px; min-height:72px; margin-bottom:14px; }
-  .entry { border-top:1px solid var(--rule); padding:10px 0; }
-  .entry .line { display:flex; gap:12px; align-items:center; }
-  .entry .line .img { flex:1; min-width:0; }
-  .tbtn { min-width:104px; font-size:26px; font-weight:800; padding:6px 8px; border:1px solid transparent; background:transparent; }
-  .tbtn.unk { color:var(--warn); font-size:19px; border:2px solid var(--warn); background:#fff; }
-  .entry.cancel .tbtn { color:var(--muted); text-decoration:line-through; }
-  .entry .img { position:relative; background:#fff; border:1px solid var(--rule); border-radius:10px; }
-  .entry canvas { display:block; width:100%; }
-  .entry.cancel canvas { opacity:.35; }
-  .entry.cancel .img::before { content:""; position:absolute; left:2%; right:2%; top:50%; border-top:3px solid var(--warn); }
-  .entry .row { display:flex; gap:8px; margin-top:8px; align-items:center; }
-  .entry .row .no { font-size:15px; color:var(--muted); flex:1; }
-  .entry .row .no b { color:var(--warn); margin-left:8px; }
-  .entry .row button { font-size:16px; padding:6px 14px; }
-  .empty { color:var(--muted); font-size:17px; padding:12px 0; }
-  @media (orientation: portrait), (max-width: 860px) {
-    .s1 { grid-template-columns:1fr; }
-    .monthcal { display:none; }
-    .week { display:flex; }
-  }
+  /* S-1 最初の画面 */
+  #s1 header h1 { font-size:28px; }
+  #s1 header p { margin:0; font-size:14px; color:var(--muted); }
+  .s1 { display:grid; grid-template:"cal new" auto "cal list" 1fr / minmax(0,1.2fr) minmax(0,1fr); gap:14px 16px; align-items:start; }
+  .calbox { grid-area:cal; touch-action:pan-y; } .newbtn { grid-area:new; } .listbox { grid-area:list; min-width:0; }
+  .newbtn { width:100%; min-height:58px; font-size:20px; border-radius:16px; box-shadow:0 6px 16px rgba(110,79,246,.25); }
+  .cal-head { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  .cal-head h2 { margin:0; font-size:22px; font-weight:800; min-width:142px; text-align:center; }
+  .cal-head .arrow { width:44px; padding:0; font-size:15px; }
+  .cal-head .today { border:0; border-radius:999px; background:var(--soft); color:var(--accent); font-size:15px; }
+  .cal-head .swipe { margin-left:auto; font-size:12px; color:var(--muted); }
+  .cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+  .dow { text-align:center; font-size:13px; color:var(--muted); } .sun { color:var(--warn); } .sat { color:var(--blue); }
+  .day { min-height:72px; padding:5px 6px; background:#fafafc; border:1px solid var(--line); display:flex; flex-direction:column; justify-content:space-between; }
+  .day .n { width:30px; height:30px; line-height:30px; text-align:center; border-radius:50%; }
+  .day .k { align-self:flex-end; font-size:13px; line-height:1.5; color:var(--accent); background:var(--soft); border-radius:999px; padding:0 8px; }
+  .day.today .n { background:var(--accent); color:#fff; }
+  .day.sel { border:2px solid transparent; padding:4px 5px; background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,var(--accent),var(--pink)) border-box; box-shadow:0 4px 12px rgba(110,79,246,.18); }
+  .dayhead { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 12px; }
+  .dayhead h2 { margin:0; font-size:24px; font-weight:800; }
+  .dayhead .c { font-size:20px; font-weight:800; color:var(--accent); background:var(--soft); border-radius:999px; padding:1px 14px; }
+  .dayhead .x { font-size:14px; color:var(--muted); }
+  .entry { border:1px solid var(--line); border-radius:14px; padding:8px 10px; display:flex; align-items:center; gap:10px; }
+  .entry + .entry { margin-top:10px; }
+  .when { flex:none; width:126px; }
+  .when span { display:block; margin-top:4px; font-size:13px; line-height:1.35; font-weight:700; color:#55556a; overflow-wrap:anywhere; }
+  .when .cx { color:var(--warn); }
+  .tbtn { border:0; background:#f4f4f7; font-size:20px; font-weight:800; padding:0 12px; border-radius:10px; }
+  .tbtn.unk { color:var(--warn); background:#fff; border:2px solid var(--warn); font-size:17px; }
+  .img { flex:1; min-width:0; position:relative; } .img canvas { display:block; }
+  .entry.cancel .img canvas { opacity:.35; } .entry.cancel .tbtn { color:var(--muted); text-decoration:line-through; }
+  .entry.cancel .img::before { content:""; position:absolute; left:0; right:4%; top:50%; border-top:3px solid var(--warn); }
+  .rowbtns { flex:none; min-width:94px; display:flex; flex-direction:column; gap:6px; }
+  .rowbtns button { min-height:36px; padding:0 12px; font-size:14px; border:0; border-radius:999px; background:#f1f1f5; color:#4a4a5c; }
+  .rowbtns .danger { background:var(--warn-soft); color:var(--warn); }
+  .empty { color:var(--muted); margin:6px 0; }
+
+  /* 三本線のメニュー */
+  .menuwrap { position:relative; flex:none; }
+  .menu { width:46px; height:46px; padding:0; display:grid; place-items:center; position:relative; }
+  .menu path { transition:transform .2s,opacity .2s; transform-origin:12px 12px; }
+  .menu .dot { position:absolute; top:6px; right:6px; width:11px; height:11px; border-radius:50%; background:var(--warn); border:2px solid #fff; }
+  .drop { display:none; position:absolute; right:0; top:54px; width:290px; background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 12px 32px rgba(20,20,40,.16); padding:6px; }
+  .drop button { display:grid; grid-template-columns:28px 1fr; align-items:center; column-gap:8px; width:100%; text-align:left; border:0; padding:10px; white-space:normal; }
+  .drop button + button { margin-top:2px; }
+  .drop small { grid-column:2; font-size:13px; font-weight:400; color:var(--muted); } .drop small.warn { color:var(--warn); font-weight:700; }
+  .menushade { display:none; position:fixed; inset:0; background:rgba(20,20,40,.08); z-index:8; }
+  .open .menushade, .open .drop { display:block; } .open .menuwrap { z-index:9; }
+  .open .menu { background:var(--soft); border-color:var(--accent); } .open .menu svg { stroke:var(--accent); } .open .menu .dot { display:none; }
+  .open .l1 { transform:translateY(6px) rotate(45deg); } .open .l2 { opacity:0; } .open .l3 { transform:translateY(-6px) rotate(-45deg); }
+  @media (prefers-reduced-motion:reduce) { .menu path { transition:none; } }
 
   /* S-2 予約を書く */
-  .s2 { padding:16px; max-width:1300px; margin:0 auto; }
-  .padwrap { position:relative; border:3px solid #d9c9a8; border-radius:14px; background:#fff; overflow:hidden; }
-  .padwrap.editing { border-color:var(--accent); }
+  .seg { display:flex; flex:none; background:#f4f4f7; border-radius:12px; padding:4px; }
+  .seg button { min-height:38px; border:0; background:none; border-radius:9px; padding:0 14px; color:#55556a; }
+  .seg .on { background:#fff; color:var(--accent); box-shadow:0 1px 4px rgba(20,20,40,.14); }
+  .tools { display:flex; align-items:flex-end; gap:8px; margin-bottom:14px; }
+  .field { position:relative; width:150px; } .field.c { width:260px; }
+  .field .lab { display:block; font-size:13px; font-weight:700; color:var(--muted); margin-bottom:4px; }
+  .sel-btn { width:100%; min-height:50px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:19px; font-weight:800; }
+  .sel-btn span { overflow:hidden; text-overflow:ellipsis; }
+  .sel-btn::after { content:""; flex:none; width:9px; height:9px; border:solid #55556a; border-width:0 2px 2px 0; transform:translateY(-3px) rotate(45deg); }
+  .list { display:none; position:absolute; z-index:4; left:0; top:calc(100% + 6px); width:100%; background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:0 12px 32px rgba(20,20,40,.18); padding:6px; max-height:min(400px,55vh); overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  .field.show .list { display:block; } .field.c.show .list { display:grid; grid-template-columns:1fr 1fr; width:min(480px,calc(100vw - 200px)); }
+  .list button { display:block; width:100%; border:0; border-radius:9px; padding:8px 12px; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+  .list .on { background:var(--soft); color:var(--accent); }
+  .padwrap { border:2px solid transparent; border-radius:18px; background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,var(--accent),var(--pink)) border-box; overflow:hidden; }
   canvas#pad { display:block; width:100%; touch-action:none; -webkit-touch-callout:none; }
-  .tools { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; align-items:center; }
-  .tools .save { min-width:180px; font-size:22px; min-height:60px; margin-left:auto; }
-  .seg { display:inline-flex; align-items:center; gap:0; margin-right:8px; padding-right:12px; border-right:1px solid var(--line); }
-  .seg .seglabel { font-size:15px; color:var(--muted); margin-right:6px; }
-  .seg button { border-radius:0; }
-  .seg button:first-of-type { border-radius:12px 0 0 12px; }
-  .seg button:last-of-type { border-radius:0 12px 12px 0; border-left:none; }
+  .foot { display:flex; align-items:center; gap:14px; margin-top:14px; } .foot p { flex:1; margin:0; text-align:right; color:var(--muted); font-size:15px; }
+  .save { min-height:54px; min-width:128px; font-size:20px; border-radius:14px; }
 
-  .timebar { display:flex; align-items:center; gap:12px; margin-top:14px; flex-wrap:wrap; min-height:52px; }
-  .timebar .label { color:var(--muted); }
-  .timebar .t { font-size:34px; font-weight:800; color:var(--accent); }
-  .timebar .t.none { font-size:19px; color:var(--warn); }
-  .timebar .by { font-size:15px; color:var(--muted); }
-  .picker { margin-top:10px; padding:12px; border:1px solid var(--line); border-radius:14px; background:#fff; }
-  .picker .grid { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; }
-  .picker .grid button { padding:10px 0; font-size:18px; }
-  .picker .foot { display:flex; gap:10px; margin-top:10px; align-items:center; }
-  .picker .foot .note { flex:1; font-size:15px; color:var(--muted); }
-  @media (max-width: 860px) { .picker .grid { grid-template-columns:repeat(4,1fr); } }
+  /* S-3 設定 / S-4 バックアップ */
+  .narrow { max-width:760px; margin:0 auto; }
+  .narrow h2 { font-size:19px; margin:30px 0 4px; } .narrow h2:first-child { margin-top:0; }
+  .narrow p { margin:0 0 12px; color:var(--muted); font-size:15px; line-height:1.7; }
+  .narrow .line { display:flex; gap:10px; }
+  input[type=text] { flex:1; min-width:0; min-height:50px; border:1px solid var(--line2); border-radius:12px; padding:0 14px; font-size:19px; font-weight:700; background:#fff; -webkit-user-select:text; user-select:text; }
+  input::placeholder { color:#73738a; font-weight:400; }
+  .line .primary { min-height:50px; padding:0 26px; }
+  .courses { list-style:none; margin:0 0 12px; padding:0; border:1px solid var(--line); border-radius:16px; }
+  .courses li { display:flex; align-items:center; gap:8px; padding:6px 10px 6px 16px; font-weight:700; } .courses li + li { border-top:1px solid var(--line); }
+  .courses li > span { flex:1; min-width:0; overflow-wrap:anywhere; } .courses button { padding:0 13px; font-size:15px; } .courses input[type=text] { min-height:44px; }
+  .state { border:1px solid var(--line2); border-radius:16px; padding:18px 20px; margin-bottom:28px; } .state.warn { border-color:#f3c6ce; background:#fdf3f5; }
+  .state b { display:block; font-size:22px; } .state p { margin:4px 0 14px; color:var(--ink); } .state button { min-height:56px; padding:0 34px; font-size:19px; }
 
-  /* S-3 設定 */
-  .s3 { padding:16px; max-width:760px; margin:0 auto; display:grid; gap:16px; }
-  .s3 h2 { font-size:20px; margin:0 0 12px; }
-  .s3 .line { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-
-  /* 確認の窓 */
-  .dialog { position:fixed; inset:0; background:rgba(43,37,32,.45); display:none; align-items:center; justify-content:center; z-index:20; padding:20px; }
+  /* 小窓 */
+  .dialog { position:fixed; inset:0; background:rgba(20,20,40,.38); display:none; align-items:center; justify-content:center; z-index:20; padding:20px; }
   .dialog.show { display:flex; }
-  .dialog .box { background:var(--paper); border-radius:18px; padding:22px; max-width:440px; width:100%; }
-  .dialog h3 { margin:0 0 8px; font-size:21px; }
-  .dialog p { margin:0 0 18px; color:var(--muted); font-size:17px; }
-  .dialog .btns { display:flex; gap:10px; justify-content:flex-end; }
-  .hidden { display:none !important; }
+  .dialog .box { background:#fff; border-radius:22px; padding:24px 26px; max-width:460px; width:100%; max-height:92vh; overflow-y:auto; box-shadow:0 20px 60px rgba(20,20,40,.3); }
+  .dialog .box.wide { max-width:700px; }
+  .dialog h3 { margin:0 0 6px; font-size:22px; } .dialog p { margin:0 0 18px; color:var(--muted); }
+  .dialog .btns { display:flex; gap:10px; justify-content:flex-end; align-items:center; } .dialog .btns b { flex:1; } .dialog .btns button { min-height:50px; padding:0 22px; }
+  .sum { display:flex; gap:16px; align-items:center; margin-bottom:20px; } .sum .w { flex:none; max-width:170px; } .sum .w b { display:block; font-size:34px; line-height:1.2; } .sum .w span { font-size:15px; color:#55556a; overflow-wrap:anywhere; }
+  .sum .hw { flex:1; min-width:0; border:1px solid var(--line); border-radius:14px; padding:8px; } .sum canvas { display:block; }
+  .times { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin:12px 0 18px; } .times button { padding:0; } .times .on { border:2px solid var(--accent); background:var(--soft); color:var(--accent); }
+
+  @media (orientation:portrait), (max-width:900px) {
+    .s1 { grid-template:"new" auto "cal" auto "list" auto / minmax(0,1fr); }
+    .day { min-height:64px; }
+    .field { width:118px; } .field.c { width:236px; } .sel-btn { padding:0 12px; font-size:18px; }
+  }
+  @media (max-width:700px) {
+    .rowbtns { min-width:0; }
+    .view { padding-left:12px; padding-right:12px; } header, .tools { flex-wrap:wrap; } .cal-head .swipe { display:none; }
+    .day { min-height:54px; } .day .k { padding:0 4px; font-size:12px; } .times { grid-template-columns:repeat(4,1fr); } .sum { flex-direction:column; align-items:stretch; }
+    .entry { flex-wrap:wrap; } .img { order:3; flex-basis:100%; } .rowbtns { flex-direction:row; margin-left:auto; } .courses li { flex-wrap:wrap; } .field.c.show .list { width:236px; grid-template-columns:1fr; }
+  }
 </style>
 </head>
 <body>
 
-<!-- S-1 カレンダー(最初の画面) -->
+<!-- S-1 最初の画面 -->
 <div class="view" id="s1">
   <header>
-    <h1>手書き予約帳</h1>
+    <div><h1 id="shop"></h1><p id="shopSub">手書き予約帳</p></div>
     <span class="spacer"></span>
-    <button id="backupAlert" class="alert hidden">! 書き出し</button>
-    <button id="toSettings" class="icon" aria-label="設定">⚙</button>
+    <div class="menuwrap">
+      <button id="menuBtn" class="menu" aria-label="メニュー" aria-expanded="false" aria-controls="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l1" d="M4 6h16"/><path class="l2" d="M4 12h16"/><path class="l3" d="M4 18h16"/></svg><i id="menuDot" class="dot hidden"></i></button>
+      <div class="drop" id="drop">
+        <button id="toSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>設定<small>店名・コース</small></button>
+        <button id="toBackup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>バックアップ<small id="menuBackup"></small></button>
+      </div>
+    </div>
+    <div class="menushade" id="menuShade"></div>
   </header>
   <div class="s1">
-    <div class="paper">
-      <div class="monthcal">
-        <div class="cal-head"><button id="prevM" class="icon">◀</button><h2 id="monthTitle"></h2><button id="nextM" class="icon">▶</button></div>
-        <div id="cal" class="cal"></div>
-      </div>
-      <div class="week"><button id="prevW" class="icon">◀</button><div id="week" class="days"></div><button id="nextW" class="icon">▶</button></div>
-      <div class="todayrow"><button id="todayBtn">今日</button></div>
+    <button id="newBtn" class="primary newbtn">＋ 予約を入力する</button>
+    <div class="paper calbox" id="calbox">
+      <div class="cal-head"><button id="prevM" class="arrow" aria-label="前の月">◀</button><h2 id="monthTitle"></h2><button id="nextM" class="arrow" aria-label="次の月">▶</button><button id="todayBtn" class="today">今日</button><span class="swipe">← 左右にはらっても月が変わります →</span></div>
+      <div id="cal" class="cal"></div>
     </div>
-    <div class="paper">
-      <div id="msg" class="msg"></div>
-      <div class="dayhead"><span class="d" id="dayTitle"></span><span class="c" id="dayCount"></span></div>
-      <button id="newBtn" class="primary newbtn">＋ 予約を入力する</button>
+    <div class="paper listbox">
+      <div id="msg" class="msg" role="status"></div>
+      <div class="dayhead"><h2 id="dayTitle"></h2><span class="c" id="dayCount"></span><span class="x" id="dayCancel"></span></div>
       <div id="dayList"></div>
     </div>
   </div>
@@ -148,72 +177,64 @@
 <!-- S-2 予約を書く -->
 <div class="view" id="s2">
   <header>
-    <button id="backFromWrite">← 戻る</button>
-    <span class="title" id="writeTitle"></span>
-    <span style="width:96px"></span>
+    <button id="backFromWrite">もどる</button><h1 id="writeTitle"></h1><span class="spacer"></span>
+    <div class="seg"><button id="modePen">Pencil</button><button id="modeAny">指</button></div>
+    <div class="seg"><button id="toolPen">ペン</button><button id="toolEraser">消しゴム</button></div>
   </header>
-  <div class="s2">
-    <div class="padwrap" id="padwrap"><canvas id="pad"></canvas></div>
-    <div class="tools">
-      <span class="seg"><span class="seglabel">書く:</span><button id="modePen">Apple Pencil</button><button id="modeAny">指</button></span>
-      <button id="toolPen" class="on">ペン</button>
-      <button id="toolEraser">消しゴム</button>
-      <button id="undo">1つ戻す</button>
-      <button id="clear">全部消す</button>
-      <span class="spacer"></span>
-      <button id="save" class="primary save">登録</button>
-    </div>
-    <div class="timebar"><span class="label">読み取った時刻:</span><span id="readTime" class="t">—</span><span id="readBy" class="by"></span><button id="timeWrong" class="hidden">ちがう</button></div>
-    <div id="writePicker" class="picker hidden"></div>
-    <p class="hint">台帳と同じように1件を1行で書きます(例:6:00 山田 080… ふぐコース 3名 C)。行の先頭の時刻を読み取り、一覧は時刻の早い順に並びます。消しゴムは線に触れると、その線がまるごと消えます。「書く:Apple Pencil」のときは、手のひらや指が触れても線が出ません。</p>
-    <div id="writeMsg" class="msg" style="margin-top:12px"></div>
+  <div class="tools">
+    <div class="field" id="timeField"><span class="lab">時刻</span><button id="timeBtn" class="sel-btn" aria-expanded="false"><span></span></button><div class="list"></div></div>
+    <div class="field c" id="courseField"><span class="lab">コース</span><button id="courseBtn" class="sel-btn" aria-expanded="false"><span></span></button><div class="list"></div></div>
+    <span class="spacer"></span>
+    <button id="undo">1つ戻す</button><button id="clear">全部消す</button>
   </div>
+  <div class="padwrap" id="padwrap"><canvas id="pad"></canvas></div>
+  <div class="foot"><button id="delBtn" class="danger hidden">この予約を削除</button><p id="saveNote"></p><button id="save" class="primary save"></button></div>
 </div>
 
 <!-- S-3 設定 -->
 <div class="view" id="s3">
-  <header>
-    <button id="backFromSettings">← 戻る</button>
-    <span class="title">設定</span>
-    <span style="width:96px"></span>
-  </header>
-  <div class="s3">
-    <div class="paper">
-      <h2>バックアップ</h2>
-      <div id="backupWarn" class="msg"></div>
-      <div class="line">
-        <button id="exportBtn" class="primary">ファイルに書き出す</button>
-        <button id="importBtn">ファイルから戻す</button>
-        <input id="importFile" type="file" accept="application/json,.json" class="hidden">
-      </div>
-      <p class="hint" id="lastBackup"></p>
-      <p class="hint">週に1回は書き出して、「ファイル」アプリの iCloud Drive などに保存してください。iPad が壊れたり、Safari のデータを消したりすると、予約も消えます。</p>
-    </div>
-    <div class="paper">
-      <h2>このアプリについて</h2>
-      <p class="hint" style="margin:0"><span id="ver"></span>。予約はこの iPad の中にだけ保存され、インターネットには送られません。ホーム画面に追加して、毎日ホーム画面から開いてください。</p>
-    </div>
+  <header><button class="toHome">もどる</button><h1>設定</h1></header>
+  <div class="narrow">
+    <div id="setMsg" class="msg" role="status"></div>
+    <h2>店名</h2><p>最初の画面の左上に出ます。</p>
+    <form class="line" id="shopForm"><input id="shopInput" type="text" maxlength="30" aria-label="店名" placeholder="店名" autocomplete="off"><button class="primary">保存</button></form>
+    <h2>コース</h2><p>予約を書くときに選べるコースです。編集や削除をしても、登録済みの予約の表示は変わりません。</p>
+    <ul class="courses" id="courseList"></ul>
+    <form class="line" id="courseForm"><input id="courseInput" type="text" maxlength="30" aria-label="新しいコースの名前" placeholder="新しいコースの名前" autocomplete="off"><button class="primary">追加</button></form>
+    <h2>このアプリについて</h2><p><span id="ver"></span>。予約はこの iPad の中にだけ保存され、インターネットには送られません。ホーム画面に追加して、毎日ホーム画面から開いてください。</p>
   </div>
 </div>
 
-<!-- 時刻を選ぶ窓(一覧から直すとき) -->
-<div class="dialog" id="pickDlg">
-  <div class="box" style="max-width:720px">
-    <h3 id="pickTitle">正しい時刻を押してください</h3>
-    <div id="listPicker" class="picker" style="border:none;padding:0;background:transparent"></div>
+<!-- S-4 バックアップ -->
+<div class="view" id="s4">
+  <header><button class="toHome">もどる</button><h1>バックアップ</h1></header>
+  <div class="narrow">
+    <div id="backupMsg" class="msg" role="status"></div>
+    <div class="state" id="backupState"><b id="backupTitle"></b><p id="lastBackup"></p><button id="exportBtn" class="primary">バックアップする</button></div>
+    <h2>バックアップとは</h2><p>予約をファイルに保存して、控えを残すことです。予約はこの iPad の中にしかないので、iPad が壊れたり、Safari のデータを消したりすると消えてしまいます。ファイルは iCloud Drive など、iPad の外に残る場所に保存してください。</p>
+    <h2>バックアップから戻す</h2><p>保存したファイルを選ぶと、予約が元に戻ります。今ある予約は消えません。同じ予約があるときは、新しいほうを残します。</p>
+    <button id="importBtn">ファイルを選ぶ</button><input id="importFile" type="file" accept="application/json,.json" class="hidden">
   </div>
 </div>
 
-<!-- D-1 / D-2 確認の窓 -->
-<div class="dialog" id="dialog">
-  <div class="box">
-    <h3 id="dlgTitle"></h3>
-    <p id="dlgText"></p>
-    <div class="btns"><button id="dlgNo"></button><button id="dlgYes" class="primary"></button></div>
-  </div>
-</div>
+<!-- 登録の前の確認 -->
+<div class="dialog" id="checkDlg" role="dialog" aria-modal="true" aria-labelledby="checkTitle"><div class="box wide">
+  <h3 id="checkTitle">確認</h3><p id="checkDate"></p>
+  <div class="sum"><div class="w"><b id="checkTime"></b><span id="checkCourse"></span></div><div class="hw" id="checkHw"><canvas></canvas></div></div>
+  <div id="checkMsg" class="msg" role="alert"></div>
+  <div class="btns"><b>これでOK?</b><button id="checkNo">書き直す</button><button id="checkYes" class="primary"></button></div>
+</div></div>
 
-<script src="time-reader.js"></script>
+<!-- 一覧から時刻を直す -->
+<div class="dialog" id="pickDlg" role="dialog" aria-modal="true" aria-labelledby="pickTitle"><div class="box wide">
+  <h3 id="pickTitle"></h3><div class="times" id="pickTimes"></div><div class="btns"><button id="pickNo">やめる</button></div>
+</div></div>
+
+<!-- 削除・書きかけの確認 -->
+<div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"><div class="box">
+  <h3 id="dlgTitle"></h3><p id="dlgText"></p><div class="btns"><button id="dlgNo"></button><button id="dlgYes" class="primary"></button></div>
+</div></div>
+
 <script src="app.js"></script>
 </body>
 </html>
